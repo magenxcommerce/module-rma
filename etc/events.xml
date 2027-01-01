@@ -26,4 +26,8 @@
     <event name="rma_status_change_after">
         <observer name="magenx_rma_send_status_change_email" instance="Magenx\Rma\Observer\SendStatusChangeEmail"/>
     </event>
+    <!-- Sent by Magenx_Gdpr, when it is installed. -->
+    <event name="magenx_gdpr_customer_anonymize_after">
+        <observer name="magenx_rma_anonymize_customer" instance="Magenx\Rma\Observer\AnonymizeCustomerReturns"/>
+    </event>
 </config>
