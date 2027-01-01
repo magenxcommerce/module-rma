@@ -15,6 +15,7 @@ use Magenx\Rma\Api\AttachmentRepositoryInterface;
 use Magenx\Rma\Api\Data\AttachmentInterface;
 use Magenx\Rma\Api\Data\AttachmentInterfaceFactory;
 use Magenx\Rma\Helper\ModuleConfig;
+use Magenx\Rma\Model\ResourceModel\Attachment\Collection as AttachmentCollection;
 use Magenx\Rma\Model\ResourceModel\Attachment\CollectionFactory as AttachmentCollectionFactory;
 use Magenx\Rma\Service\AttachmentService;
 use Magento\Framework\Exception\LocalizedException;
@@ -182,8 +183,9 @@ class AttachmentServiceTest extends TestCase
         $filesystem = $this->createMock(Filesystem::class);
         $filesystem->method('getDirectoryWrite')->willReturn($this->varDirectory);
 
-        $this->varDirectory->expects($this->once())->method('isExist')
-            ->with('rma/tmp/admin_5/invoice.pdf')->willReturn(true);
+        $this->varDirectory->method('isExist')->willReturnCallback(
+            static fn (string $path): bool => $path === 'rma/tmp/admin_5/invoice.pdf'
+        );
         $this->varDirectory->expects($this->once())->method('renameFile')
             ->with('rma/tmp/admin_5/invoice.pdf', 'rma/attachments/9/invoice.pdf');
         $this->varDirectory->method('stat')->willReturn(['size' => 2048]);
@@ -202,5 +204,78 @@ class AttachmentServiceTest extends TestCase
         );
 
         $service->moveFromTmpAndSave(9, [['file' => '../invoice.pdf', 'name' => 'invoice.pdf', 'size' => 1]], null, 0, 'admin_5');
+    }
+
+    public function testAFileNeverReplacesAnEarlierOneOfTheSameName(): void
+    {
+        $config = $this->createMock(ModuleConfig::class);
+        $config->method('getMaxAttachmentFiles')->willReturn(5);
+        $attachment = $this->createMock(AttachmentInterface::class);
+        $attachment->expects($this->once())->method('setFileName')->with('photo.jpg');
+        $attachment->expects($this->once())->method('setFilePath')->with('rma/attachments/9/photo_2.jpg');
+        $factory = $this->createMock(AttachmentInterfaceFactory::class);
+        $factory->method('create')->willReturn($attachment);
+
+        $this->varDirectory->method('isExist')->willReturnCallback(static fn (string $path): bool => in_array($path, [
+            'rma/tmp/photo.jpg',
+            'rma/attachments/9/photo.jpg',
+            'rma/attachments/9/photo_1.jpg',
+        ], true));
+        $this->varDirectory->expects($this->once())->method('renameFile')
+            ->with('rma/tmp/photo.jpg', 'rma/attachments/9/photo_2.jpg');
+
+        $this->serviceWith($config, $factory)
+            ->moveFromTmpAndSave(9, [['file' => 'photo.jpg', 'name' => 'photo.jpg']]);
+    }
+
+    /**
+     * Attachments saved before names were kept apart can share one file.
+     */
+    public function testAFileAnotherAttachmentStillUsesIsNotDeleted(): void
+    {
+        $this->varDirectory->method('getAbsolutePath')->willReturnCallback(
+            static fn (string $path = ''): string => '/var/www/var/' . $path
+        );
+        $this->varDirectory->method('isExist')->willReturn(true);
+        $this->varDirectory->expects($this->once())->method('delete')->with('rma/attachments/9/photo.jpg');
+        $attachment = $this->createMock(AttachmentInterface::class);
+        $attachment->method('getFilePath')->willReturn('rma/attachments/9/photo.jpg');
+        $service = $this->serviceWith(
+            $this->createMock(ModuleConfig::class),
+            $this->createMock(AttachmentInterfaceFactory::class),
+            [1, 0]
+        );
+
+        $service->deleteAttachment($attachment);
+        $service->deleteAttachment($attachment);
+    }
+
+    /**
+     * @param int[] $rowsWithTheFile Left over after each deletion
+     */
+    private function serviceWith(
+        ModuleConfig $config,
+        AttachmentInterfaceFactory $factory,
+        array $rowsWithTheFile = []
+    ): AttachmentService {
+        $filesystem = $this->createMock(Filesystem::class);
+        $filesystem->method('getDirectoryWrite')->willReturn($this->varDirectory);
+        $mime = $this->createMock(Mime::class);
+        $mime->method('getMimeType')->willReturn('image/jpeg');
+        $collection = $this->createMock(AttachmentCollection::class);
+        $collection->method('getSize')->willReturnOnConsecutiveCalls(...$rowsWithTheFile);
+        $collectionFactory = $this->createMock(AttachmentCollectionFactory::class);
+        $collectionFactory->method('create')->willReturn($collection);
+
+        return new AttachmentService(
+            $filesystem,
+            $this->createMock(UploaderFactory::class),
+            $config,
+            $factory,
+            $this->createMock(AttachmentRepositoryInterface::class),
+            $collectionFactory,
+            $mime,
+            $this->createMock(JsonSerializer::class)
+        );
     }
 }

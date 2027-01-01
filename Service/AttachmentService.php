@@ -7,7 +7,8 @@
  * Forked from mage-os/module-rma 2.4.1 into Magenx_Rma / Magenx_RmaGraphQl;
  * identifiers renamed, GraphQL surface split into a sibling module.
  * Modified by MagenX: more files than allowed refuse the whole upload; pending uploads
- * are kept per uploader and pruned after a day; the stored size comes from the file.
+ * are kept per uploader and pruned after a day; the stored size comes from the file;
+ * a file never replaces another one of the same name in the folder of the RMA.
  */
 declare(strict_types=1);
 
@@ -198,13 +199,15 @@ class AttachmentService
 
             $sourcePath = $this->tmpDir($scope) . '/' . $fileName;
             $destDir = self::BASE_PATH . '/' . $rmaId;
-            $destPath = $destDir . '/' . $fileName;
 
             if (!$this->varDirectory->isExist($sourcePath)) {
                 continue;
             }
 
             $this->varDirectory->create($destDir);
+            // renameFile() replaces an existing file, and an earlier comment may have
+            // brought one of the same name. The customer still sees the original name.
+            $destPath = $this->freePath($destDir, $fileName);
             $this->varDirectory->renameFile($sourcePath, $destPath);
 
             $absolutePath = $this->varDirectory->getAbsolutePath($destPath);
@@ -224,6 +227,25 @@ class AttachmentService
         }
 
         return $saved;
+    }
+
+    /**
+     * @param string $dir
+     * @param string $fileName
+     * @return string Path in $dir that no file has yet: photo.jpg, photo_1.jpg, photo_2.jpg
+     */
+    private function freePath(string $dir, string $fileName): string
+    {
+        $dot = (int)strrpos($fileName, '.');
+        $name = $dot > 0 ? substr($fileName, 0, $dot) : $fileName;
+        $extension = $dot > 0 ? substr($fileName, $dot) : '';
+
+        $path = $dir . '/' . $fileName;
+        for ($index = 1; $this->varDirectory->isExist($path); $index++) {
+            $path = $dir . '/' . $name . '_' . $index . $extension;
+        }
+
+        return $path;
     }
 
     /**
@@ -296,11 +318,24 @@ class AttachmentService
 
         $filePath = $attachment->getFilePath();
 
-        if ($this->varDirectory->isExist($filePath)) {
+        $this->attachmentRepository->delete($attachment);
+
+        // Attachments saved before names were kept apart can share one file.
+        if (!$this->isPathInUse($filePath) && $this->varDirectory->isExist($filePath)) {
             $this->varDirectory->delete($filePath);
         }
+    }
 
-        $this->attachmentRepository->delete($attachment);
+    /**
+     * @param string $filePath
+     * @return bool
+     */
+    private function isPathInUse(string $filePath): bool
+    {
+        $collection = $this->attachmentCollectionFactory->create();
+        $collection->addFieldToFilter(AttachmentInterface::FILE_PATH, $filePath);
+
+        return $collection->getSize() > 0;
     }
 
     /**

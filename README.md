@@ -137,6 +137,10 @@ Withdrawal returns ignore the return period and allowed order statuses above. Se
 | Maximum File Size (MB) | Numeric | `10` | Maximum allowed file size in megabytes per single file |
 | Maximum Files Per Upload | Numeric | `5` | Maximum number of files per RMA creation or comment; more files refuse the whole upload |
 
+A file that has the name of an earlier one in the same RMA is stored as
+`photo_1.jpg`, `photo_2.jpg` and so on; the customer and staff still see the
+original name.
+
 ## Admin Area
 
 ### Menu
