@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.1](https://github.com/magenxcommerce/module-rma/compare/v1.2.0...v1.2.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* keep attachment files apart, and anonymize returns on erasure ([#23](https://github.com/magenxcommerce/module-rma/issues/23)) ([6503a76](https://github.com/magenxcommerce/module-rma/commit/6503a7633d067f651e73a11ee93c17f52a79d4e8))
+
 ## [1.2.0](https://github.com/magenxcommerce/module-rma/compare/v1.1.3...v1.2.0) (2026-11-15)
 
 
